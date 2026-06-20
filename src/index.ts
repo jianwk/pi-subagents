@@ -169,6 +169,7 @@ function buildDetails(
     status: record.status as AgentDetails["status"],
     agentId: record.id,
     error: record.error,
+    outputFile: (record as AgentRecord).outputFile,
     ...overrides,
   };
 }
@@ -1200,7 +1201,12 @@ Terse command-style prompts produce shallow, generic work.
 
       const { state: fgState, callbacks: fgCallbacks } = createActivityTracker(effectiveMaxTurns, streamUpdate);
 
-      // Wire session creation to register in widget
+      // Wire session creation to register in widget + wire transcript streaming.
+      // Foreground agents also write a transcript file (same as background) so
+      // callers always have a record. The output-file hook must be attached in
+      // onSessionCreated — turn_end events (driving streamToOutputFile's flush)
+      // are subscribed inside runAgent right after this callback fires, and the
+      // first user prompt entry is written here to match the background path.
       const origOnSession = fgCallbacks.onSessionCreated;
       fgCallbacks.onSessionCreated = (session: any) => {
         origOnSession(session);
@@ -1209,6 +1215,12 @@ Terse command-style prompts produce shallow, generic work.
             fgId = a.id;
             agentActivity.set(a.id, fgState);
             widget.ensureTimer();
+            // Attach transcript streaming (foreground agents too).
+            if (!a.outputFile) {
+              a.outputFile = createOutputFilePath(ctx.cwd, a.id, ctx.sessionManager.getSessionId());
+              writeInitialEntry(a.outputFile, a.id, params.prompt, ctx.cwd);
+            }
+            a.outputCleanup = streamToOutputFile(session, a.outputFile, a.id, ctx.cwd);
             break;
           }
         }

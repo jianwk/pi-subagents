@@ -86,6 +86,8 @@ export interface AgentDetails {
   maxTurns?: number;
   agentId?: string;
   error?: string;
+  /** Path to the streaming transcript file, if one is being written. */
+  outputFile?: string;
 }
 
 // ---- Formatting helpers ----
